@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recuperación del Bosque Seco · Grupo 8 · Pro</title>
+<style>
+:root{--bg:#2b2116;--ac:#e8a21a;--gr:#2f9e5b;--tx:#f6ecd6}
+*{box-sizing:border-box}body{margin:0;overflow:hidden;font-family:system-ui,sans-serif;color:var(--tx);background:var(--bg)}
+canvas{display:block;cursor:grab}canvas:active{cursor:grabbing}
+.glass{background:rgba(43,33,22,.82);backdrop-filter:blur(8px);border:1px solid rgba(232,162,26,.35);border-radius:14px}
+#welcome{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 30% 20%,#7a5a2a,#2b2116 70%);padding:20px}
+#welcome .card{max-width:580px;padding:34px;text-align:center}
+#welcome ul{text-align:left;font-size:14px;opacity:.9;margin:10px auto 18px;max-width:440px}
+h1{margin:0 0 6px;font-size:clamp(24px,5vw,38px);color:var(--ac)}h2{margin:0 0 10px;color:var(--ac)}
+.btn{background:var(--ac);color:#2b2116;border:0;border-radius:10px;padding:10px 18px;font-weight:700;cursor:pointer;font-size:15px}
+.btn:hover{filter:brightness(1.12)}.btn.s{background:rgba(255,255,255,.12);color:var(--tx);padding:8px 12px;font-size:13px;margin:2px}.btn.s.on{background:var(--gr);color:#fff}
+#top{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none;z-index:5}
+#top>div{padding:8px 14px;font-weight:600}
+#bar{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:5;display:flex;gap:10px;align-items:center;padding:8px 14px;flex-wrap:wrap;justify-content:center;max-width:96vw}
+#bar small{opacity:.8}
+#panel{position:fixed;top:0;right:0;bottom:0;width:min(440px,94vw);z-index:8;padding:22px;overflow:auto;transform:translateX(105%);transition:.35s;border-radius:14px 0 0 14px;font-size:14px;line-height:1.5}
+#panel.on{transform:none}#panel .x{position:absolute;top:10px;right:12px;background:none;border:0;color:var(--tx);font-size:20px;cursor:pointer}
+#panel input[type=range]{width:100%;accent-color:var(--ac)}
+.kv{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dashed rgba(255,255,255,.18)}.kv b{color:var(--ac);white-space:nowrap}
+.note{font-size:12px;opacity:.72}.bar{height:12px;background:#5a4a3a;border-radius:6px;overflow:hidden;margin:4px 0 8px}.bar i{display:block;height:100%;background:var(--gr);transition:width .25s}
+#hud{position:fixed;top:56px;left:12px;z-index:5;padding:6px 12px;font-size:13px;pointer-events:none}
+.tabs{display:flex;gap:4px;margin:8px 0}.tabs .btn{flex:1}label{display:block;margin-top:8px}
+.tag{display:inline-block;background:var(--gr);color:#fff;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700}
+.gl{font-size:12px;margin:8px 0;opacity:.9}.gl b{color:var(--ac)}
+table{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}td,th{padding:3px 4px;border-bottom:1px solid rgba(255,255,255,.15);text-align:right}td:first-child,th:first-child{text-align:left}
+@media(max-width:640px){#hud{top:auto;bottom:86px;font-size:11px}#bar small{display:none}}
+</style></head><body>
+<div id="welcome"><div class="card glass"><h1>🌵 Recuperación del Bosque Seco</h1>
+<p><b>Grupo 8</b> · Bosque Seco de Palo Santo, Guayas – Manabí</p>
+<p>Deforestación, incendios y pérdida de especies amenazan el bosque seco ecuatoriano. Recorre la maqueta 3D con parcela reforestada, riego por goteo desde un tanque elevado y una zona incendiada.</p>
+<ul><li>Visita los <b>4 hotspots ●</b>: Biología, Química, Física y Matemáticas.</li><li>Simula sequía, incendio, riego y reforestación y observa cómo responden el follaje, la fauna y el suelo.</li></ul>
+<button class="btn" id="go">Iniciar Simulación</button></div></div>
+<div id="top"><div class="glass">🌳 Bosque Seco · Grupo 8</div><div class="glass" id="cnt">0/4 zonas</div></div>
+<div id="bar" class="glass"><small>WASD mover · arrastrar mirar · Q/E altura · clic en ● para explorar</small>
+<button class="btn s" data-v="0">Vista General</button><button class="btn s" data-v="1">Riego por Goteo</button><button class="btn s" data-v="2">Zona de Incendio</button></div>
+<div id="hud" class="glass"></div>
+<div id="panel" class="glass"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),R=(a,b)=>a+Math.random()*(b-a),cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+// ---------- Escena ----------
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xe9d9b0);scene.fog=new THREE.FogExp2(0xe9d9b0,.016);
+const cam=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,260);cam.rotation.order='YXZ';
+const ren=new THREE.WebGLRenderer({antialias:true});ren.setSize(innerWidth,innerHeight);ren.setPixelRatio(Math.min(devicePixelRatio,2));
+ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap;document.body.prepend(ren.domElement);
+const hemi=new THREE.HemisphereLight(0xfff2d0,0x6b5a3a,.65);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff0c8,1.1);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+const sc=sun.shadow.camera;sc.left=sc.bottom=-26;sc.right=sc.top=26;sc.near=1;sc.far=95;sun.shadow.radius=4;sun.shadow.bias=-.0005;sun.position.set(16,28,12);scene.add(sun);
+// Materiales y geometrías compartidos
+const MC={},M=c=>MC[c]||(MC[c]=new THREE.MeshStandardMaterial({color:c,flatShading:true,roughness:.9})),Mn=c=>new THREE.MeshStandardMaterial({color:c,flatShading:true,roughness:.9});
+const UB=new THREE.BoxGeometry(1,1,1),ico=new THREE.IcosahedronGeometry(1,0),rockG=new THREE.DodecahedronGeometry(1,0),sphS=new THREE.SphereGeometry(1,8,6);
+const mk=(geo,mat,x,y,z,p=scene)=>{const m=new THREE.Mesh(geo,mat.isMaterial?mat:M(mat));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;p.add(m);return m};
+const box=(mat,x,y,z,sx,sy,sz,p=scene)=>{const m=mk(UB,mat,x,y,z,p);m.scale.set(sx,sy,sz);return m};
+const SZ=80,PL={x:7.5,z:-3},F={x:-8,z:9};
+const H=(x,z)=>{const d=Math.hypot(x-PL.x,z-PL.z),t=cl((Math.max(Math.abs(x),Math.abs(z))-18)/22,0,1);return .5*(.5+.5*Math.sin(x*.35)*Math.cos(z*.3))*cl((d-6)/4,0,1)*(1-t)+Math.sin(t*Math.PI)*(3.4+1.8*Math.sin(x*.21)*Math.cos(z*.17))};
+// ---------- Terreno, horizonte y cielo ----------
+{const g=new THREE.PlaneGeometry(SZ,SZ,80,80);g.rotateX(-Math.PI/2);const P=g.attributes.position,col=[],ash=new THREE.Color(0x55504a),hg=new THREE.Color(0x7d8a45);
+for(let i=0;i<P.count;i++){const x=P.getX(i),z=P.getZ(i);P.setY(i,H(x,z));const c=new THREE.Color(0xb59a62),df=Math.hypot(x-F.x,z-F.z);
+if(x<-3&&z<2&&x>-19&&z>-19)c.set(0x8d9446);if(x>3&&x<12&&z>-7&&z<1)c.set(0x8b6a45);if(df<7)c.lerp(ash,cl((7-df)/2,0,1));c.lerp(hg,cl(H(x,z)/4.5,0,1)*.7);c.offsetHSL(0,0,(rnd()-.5)*.05);col.push(c.r,c.g,c.b)}
+g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();
+const t=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:1}));t.receiveShadow=true;scene.add(t);
+const gp=mk(new THREE.PlaneGeometry(600,600),0xb59a62,0,-.04,0);gp.rotation.x=-Math.PI/2;gp.castShadow=false;
+const cone=new THREE.ConeGeometry(1,1,7);for(let i=0;i<18;i++){const a=i/18*6.283+R(-.1,.1),rr=R(62,92),hh=R(7,15),m=mk(cone,i%3?0x9a8a55:0x8d9446,Math.cos(a)*rr,hh/2-1,Math.sin(a)*rr);m.scale.set(R(14,22),hh,R(14,22));m.castShadow=false}
+const sk=new THREE.Mesh(new THREE.SphereGeometry(200,24,12),new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,fog:false})),sp=sk.geometry.attributes.position,sk2=[],z0=new THREE.Color(0xe9d9b0),z1=new THREE.Color(0x5fa3d8);
+for(let i=0;i<sp.count;i++){const c=z0.clone().lerp(z1,Math.pow(cl(sp.getY(i)/120,0,1),.6));sk2.push(c.r,c.g,c.b)}sk.geometry.setAttribute('color',new THREE.Float32BufferAttribute(sk2,3));scene.add(sk)}
+// ---------- Sendero ----------
+{const cv=new THREE.CatmullRomCurve3([[15,0,16],[6,0,9],[2,0,3],[-1,0,-4],[-3,0,-10],[-4,0,-17]].map(a=>new THREE.Vector3(...a))),pm=M(0x9b7b50);
+for(let i=0;i<48;i++){const p=cv.getPoint(i/47),d=cv.getTangent(i/47),m=box(pm,p.x,H(p.x,p.z)+.04,p.z,1.3,.08,1.1);m.rotation.y=Math.atan2(-d.z,d.x)}}
+// ---------- Rocas ----------
+const rocks=[],rockM=M(0x8a8070);
+[[-14,-13],[-9,-4],[-6,-11],[-15,-3],[-11,-15],[-7,-15],[-2,6],[1,12],[-13,4],[16,6],[-17,-8],[-4,-6]].forEach(([x,z])=>{const s=R(.4,.9),m=mk(rockG,rockM,x,H(x,z)+s*.3,z);m.scale.set(s*1.3,s*.75,s);m.rotation.y=R(0,6);rocks.push(new THREE.Vector3(x,0,z))});
+// ---------- Árboles ----------
+const mA=Mn(0xc9a84a),mB=Mn(0x8a7a3a),trunkM=Mn(0xa8a08a),burnM=M(0x2a2420),trG=new THREE.CylinderGeometry(.6,1,1,6),brG=new THREE.CylinderGeometry(.6,1,1,5);
+const trees=[];
+function palo(x,z,s=1){const g=new THREE.Group();g.position.set(x,H(x,z),z);
+const tr=mk(trG,trunkM,0,s,0,g);tr.scale.set(.2*s,2*s,.2*s);const br=mk(brG,trunkM,.4*s,2.2*s,0,g);br.scale.set(.1*s,1.2*s,.1*s);br.rotation.z=-.6;
+const c1=mk(ico,rnd()<.5?mA:mB,0,2.8*s,0,g),c2=mk(ico,rnd()<.5?mA:mB,.9*s,2.5*s,.3*s,g);
+trees.push({t:tr,ts:.2*s,ty:2*s,c:[[c1,1.5*s,.9*s,1.5*s],[c2,.8*s,.8*s,.8*s]]});scene.add(g)}
+function quemado(x,z){const g=new THREE.Group();g.position.set(x,H(x,z),z);mk(brG,burnM,0,1.1,0,g).scale.set(.18,2.2,.18);
+const a=mk(brG,burnM,.4,2,0,g);a.scale.set(.07,1.1,.07);a.rotation.z=-.7;const b=mk(brG,burnM,-.3,1.8,0,g);b.scale.set(.07,.9,.07);b.rotation.z=.6;scene.add(g)}
+for(let i=0;i<24;i++)palo(R(-16,-4.5),R(-16,1),R(.8,1.2));palo(-5,-2,1.4);palo(-11,-9,1.4);
+for(let i=0;i<5;i++)palo(R(-2,16),R(8,16),R(.8,1));
+for(let i=0;i<54;i++){let x,z;do{x=R(-38,38);z=R(-38,38)}while(Math.max(Math.abs(x),Math.abs(z))<19);palo(x,z,R(.7,1.3))}
+for(let i=0;i<75;i++){const x=R(-18,18),z=R(-18,18);if(Math.hypot(x-PL.x,z-PL.z)<7||Math.hypot(x-F.x,z-F.z)<7)continue;const s=R(.3,.7);mk(ico,rnd()<.5?0x8d9446:0xb09a4a,x,H(x,z)+s*.4,z).scale.set(s,s*.7,s)}
+for(let i=0;i<7;i++){const a=R(0,6.28),r=R(1,5.5);quemado(F.x+Math.cos(a)*r,F.z+Math.sin(a)*r)}
+{const stG=new THREE.CylinderGeometry(.22,.28,.35,6);for(let i=0;i<9;i++){const a=R(0,6.28),r=R(1,5.5),x=F.x+Math.cos(a)*r,z=F.z+Math.sin(a)*r;mk(stG,0x8a6a40,x,H(x,z)+.17,z)}}
+// ---------- Incendio ----------
+const flames=[],smoke=[],fl=new THREE.PointLight(0xff6a20,2,14);fl.position.set(F.x,2,F.z);scene.add(fl);
+const flM=new THREE.MeshStandardMaterial({color:0xff8a20,emissive:0xff4a00,emissiveIntensity:1.6,flatShading:true}),flG=new THREE.ConeGeometry(.5,1.7,5);
+[[0,0],[2,1.5],[-2,1],[1,-2.2]].forEach(([dx,dz],i)=>{const m=mk(flG,flM,F.x+dx,.85,F.z+dz);m.castShadow=false;flames.push({m,ph:i*1.7})});
+for(let i=0;i<8;i++){const m=mk(ico,new THREE.MeshStandardMaterial({color:0x666666,transparent:true,opacity:.4,flatShading:true,depthWrite:false}),F.x,3,F.z);m.castShadow=false;smoke.push({m,ph:i/8})}
+const ff=[[-10,-4],[-6,-8],[-13,-11],[-8,-1],[-14,-5],[-5,-13]].map(([x,z],i)=>{const m=mk(flG,flM,x,1,z);m.castShadow=false;return{m,ph:i*1.3}});
+// ---------- Parcela de reforestación ----------
+const plantM=Mn(0x4f9a3a),parc=[],wood=M(0x8a5a2b),stemM=M(0x7a5a35);
+const soil=new THREE.Mesh(new THREE.PlaneGeometry(9,8),new THREE.MeshStandardMaterial({color:0x8b6a45,roughness:1,flatShading:true}));soil.rotation.x=-Math.PI/2;soil.position.set(7.5,.02,-3);soil.receiveShadow=true;scene.add(soil);
+const fence=(a,b)=>{const d=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.round(d/1.5);for(let i=0;i<=n;i++)box(wood,a[0]+(b[0]-a[0])*i/n,.5,a[1]+(b[1]-a[1])*i/n,.12,1,.12);
+[.35,.8].forEach(y=>{const m=box(wood,(a[0]+b[0])/2,y,(a[1]+b[1])/2,d,.07,.07);m.rotation.y=Math.atan2(-(b[1]-a[1]),b[0]-a[0])})};
+const C=[[3,-7],[12,-7],[12,1],[3,1]];C.forEach((c,i)=>fence(c,C[(i+1)%4]));
+function planton(x,z,p=scene){const g=new THREE.Group();g.position.set(x,0,z);box(stemM,0,.35,0,.08,.7,.08,g);mk(ico,plantM,0,.8,0,g).scale.set(.38,.3,.38);p.add(g);return g}
+// ---------- Tanque y riego por goteo ----------
+const pipeM=Mn(0xf4f4f0),Vp=a=>new THREE.Vector3(...a),pipeG=new THREE.CylinderGeometry(1,1,1,8),UP=new THREE.Vector3(0,1,0);
+function pipe(a,b,r=.09){a=Vp(a);b=Vp(b);const d=b.clone().sub(a),L=d.length(),m=mk(pipeG,pipeM,0,0,0);m.scale.set(r,L,r);m.position.copy(a.clone().add(b).multiplyScalar(.5));m.quaternion.setFromUnitVectors(UP,d.normalize());return m}
+[[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>box(wood,13.5+a*1.1,1.7,-9+b*1.1,.25,3.4,.25));
+box(wood,13.5,3.5,-9,3,.25,3);mk(new THREE.CylinderGeometry(1.3,1.3,1.7,14),0x3b7fb5,13.5,4.5,-9);mk(new THREE.ConeGeometry(1.4,.6,14),0x2c6190,13.5,5.65,-9);
+pipe([13.5,3.6,-9],[13.5,.5,-9]);pipe([13.5,.5,-9],[13.5,.5,-1]);const valve=mk(sphS,Mn(0x2f9e5b),13.5,2,-9);valve.scale.setScalar(.22);box(M(0xaa2222),13.5,2.3,-9,.6,.1,.1);
+const drops=[],wets=[],flows=[],flowM=new THREE.MeshBasicMaterial({color:0x4aa8ff}),dropM=new THREE.MeshStandardMaterial({color:0x4aa8ff,emissive:0x1a6ad0,emissiveIntensity:.6}),wetG=new THREE.CircleGeometry(.55,16),emM=M(0x222222);
+[-5,-3,-1].forEach(rz=>{pipe([13.5,.5,rz],[3.8,.5,rz],.07);[5,7.5,10].forEach((x,j)=>{pipe([x,.5,rz],[x,.5,rz+.65],.035);
+mk(sphS,emM,x,.5,rz+.7).scale.setScalar(.09);parc.push(planton(x,rz+.9));const d=mk(sphS,dropM,x,.4,rz+.7);d.scale.setScalar(.06);d.castShadow=false;const pi=parc.length-1;drops.push({m:d,x,z:rz+.7,ph:j*.33+rz*.1,pi});
+const wd=new THREE.Mesh(wetG,new THREE.MeshBasicMaterial({color:0x2a1a0e,transparent:true,opacity:0,depthWrite:false}));wd.rotation.x=-Math.PI/2;wd.position.set(x,.035,rz+.9);wd.userData.pi=pi;scene.add(wd);wets.push(wd);
+const pts=[[13.5,3.6,-9],[13.5,.5,-9],[13.5,.5,rz],[x,.5,rz],[x,.5,rz+.7]].map(Vp),cum=[0];for(let k=1;k<pts.length;k++)cum.push(cum[k-1]+pts[k].distanceTo(pts[k-1]));
+for(let k=0;k<3;k++){const m=new THREE.Mesh(sphS,flowM);m.scale.setScalar(.07);scene.add(m);flows.push({m,pts,cum,L:cum[cum.length-1],ph:k/3+j*.07+(rz+9)*.01,pi})}})});
+const saps=[];for(let i=0;i<12;i++){const a=i*2.4,r=1.5+(i%4)*1.1,g=planton(F.x+Math.cos(a)*r,F.z+Math.sin(a)*r);g.position.y=H(g.position.x,g.position.z);g.visible=false;saps.push(g)}
+// ---------- Fauna ----------
+const birds=[];for(let i=0;i<6;i++){const g=new THREE.Group(),m=M(i%2?0x3a3a4a:0xb04a2a);mk(ico,m,0,0,0,g).scale.set(.35,.18,.18);
+const w=[1,-1].map(s=>{const p=new THREE.Group();g.add(p);box(m,0,0,.38*s,.2,.03,.75,p).castShadow=false;return[p,s]});
+scene.add(g);birds.push({g,w,r:R(5,11),cx:R(-12,-4),cz:R(-8,0),h:R(6,10),sp:R(.3,.55),ph:R(0,6)})}
+const ZC=()=>new THREE.Vector3(R(-16,-5),0,R(-15,0)),ZF=()=>new THREE.Vector3(R(-30,-22),0,R(-28,-20));
+const deer=[];function venado(col,s,x,z){const g=new THREE.Group(),m=M(col),wh=M(0xe8dcc0);
+box(m,0,1.05,0,1.1,.48,.42,g);const nk=new THREE.Group();nk.position.set(.5,1.2,0);g.add(nk);const n=box(m,.12,.25,0,.18,.55,.18,nk);n.rotation.z=-.4;box(m,.33,.5,0,.38,.22,.22,nk);
+box(m,.22,.66,.1,.06,.16,.1,nk);box(m,.22,.66,-.1,.06,.16,.1,nk);box(wh,-.6,1.15,0,.12,.18,.14,g);
+const legs=[[-.42,-.14],[-.42,.14],[.42,-.14],[.42,.14]].map(([a,b],i)=>{const p=new THREE.Group();p.position.set(a,.85,b);g.add(p);box(m,0,-.42,0,.1,.85,.1,p);return[p,(i==0||i==3)?0:Math.PI]});
+g.scale.setScalar(s);g.position.set(x,H(x,z),z);g.userData={t:ZC(),sp:R(.8,1.1),legs,nk,wait:0,gz:0};scene.add(g);deer.push(g)}
+venado(0x9a6a3a,1,-12,-6);venado(0xa87a48,.9,-9,-12);venado(0x8a5c34,1.05,-6,-5);venado(0x6a5040,.7,-14,-10);
+const liz=[];for(let i=0;i<4;i++){const g=new THREE.Group(),m=M(i%2?0x6f8f3a:0x8a7a4a),r=rocks[i*2];
+box(m,0,.07,0,.5,.12,.18,g);box(m,.32,.08,0,.18,.1,.14,g);const tl=new THREE.Group();tl.position.set(-.25,.06,0);g.add(tl);box(m,-.22,0,0,.45,.05,.07,tl);
+[[.15,1],[.15,-1],[-.15,1],[-.15,-1]].forEach(([a,s])=>box(m,a,.03,s*.13,.06,.05,.12,g));
+g.position.set(r.x+.9,H(r.x+.9,r.z),r.z);g.userData={t:g.position.clone(),tl,wait:R(0,3)};scene.add(g);liz.push(g)}
+// ---------- Hotspots ----------
+const tex=(l,d)=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.fillStyle=d?'#2f9e5b':'#e8a21a';x.beginPath();x.arc(64,64,56,0,7);x.fill();x.lineWidth=8;x.strokeStyle='#fff';x.stroke();x.font='60px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(l,64,70);return new THREE.CanvasTexture(c)};
+const HS=[['🌿',-11,4.8,-9],['⚗️',-5,4.6,-2],['☀️',13.5,7,-9],['📐',F.x,4.5,F.z]],hs=HS.map(([l,x,y,z])=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex(l),depthTest:false}));s.position.set(x,y,z);s.renderOrder=10;scene.add(s);return s});
+// ---------- Estado y modelo ----------
+const S={scn:0,sp:0,stress:0,burn:0,g:.4,rec:.4,np:4,rg:0,valve:1,q:2,G:800,Ta:30,cov:0,defor:0,bio:100,leaf:1,st:1,et:0,Ch:1,Ca:.5,An:.1,Tn:30,Rs:40,ts:[0,0,0],fl:[0,0],w:1,nA:4,nB:6,nS:4,fa:14};
+const vis=new Set(),tab={chem:0},LS=[.85,.4,.3],SS=[.5,.6,.8],AF=Math.PI*36,AP=72,AB=266,AT=AB+AP+AF;let cur=-1;
+const SD=['Caducifolio (palo santo): pierde casi todas sus hojas en sequía para reducir la transpiración y rebrota con la lluvia (xerofitismo por evasión).','Reserva de agua (ceibo): el tronco suculento almacena agua; se ensancha con humedad, se adelgaza en sequía y conserva parte del follaje.','Defensa química: hojas coriáceas, estomas muy cerrados; taninos y resinas disuaden herbívoros, pero la resina volátil aumenta el riesgo de fuego.'];
+const set=(id,v)=>{const e=$('#'+id);if(e)e.innerHTML=v},bar=(l,v,c='')=>`<div class="kv"><span>${l}</span><b>${Math.round(v)}%</b></div><div class="bar"><i style="width:${cl(v,0,100)}%;${c}"></i></div>`;
+const col=c=>new THREE.Color(c),cG=col(0x3f8a35),cA=col(0xe0a020),cR=col(0xa8453a),cB=col(0x2a2420),cT=col(0x5a3a22),cTr=col(0xa8a08a),cP0=col(0x9a8040),cP1=col(0x3f9a3a),cHot=col(0xf0b070),cH2=col(0xc9703a),cG2=col(0x4f8a35),tmp=col(0);
+const sel=(g,i)=>document.querySelectorAll('.'+g).forEach((b,j)=>b.classList.toggle('on',i==j));
+const pickSp=i=>{S.sp=i;sel('sp',i);set('spd',SD[i])},pickSc=i=>{S.scn=i;sel('sc',i)},pickCh=i=>{tab.chem=i;sel('ch',i)};
+const SC=()=>`<p><b>Simular Sequía / Incendio:</b></p><div class="tabs"><button class="btn s sc" onclick="pickSc(0)">Normal</button><button class="btn s sc" onclick="pickSc(1)">🌵 Sequía</button><button class="btn s sc" onclick="pickSc(2)">🔥 Incendio</button></div>`;
+const VB=()=>`<button class="btn s" id="vb" onclick="S.valve^=1"></button>`,ha=u=>(u/100).toFixed(2)+' ha';
+const qs=id=>`<label>Caudal por gotero: <b id="${id}">${S.q} L/h</b></label><input type="range" min="0" max="4" step=".5" value="${S.q}" oninput="S.q=+this.value;set('${id}',S.q+' L/h')">`;
+function model(dt){
+const tg=[0,.75,1][S.scn];S.stress+=(tg-S.stress)*Math.min(1,dt*.7);S.burn+=((S.scn==2?1:0)-S.burn)*Math.min(1,dt*.5);
+const w=S.valve?Math.min(1,S.q/2):0;S.w=w;S.g=cl(S.g+dt*(w>0?.05*w:-.012*(.5+S.stress)),.15,1);
+S.leaf=cl(1-S.stress*LS[S.sp]-S.burn*.1,.05,1);S.st=cl(1-S.stress*SS[S.sp]-S.burn*.4,.05,1);S.et=(1.5+3.5*S.G/1000)*(.15+.85*S.leaf*S.st);
+S.Ch=1-.75*S.stress;S.Ca=.45+.5*S.stress;S.An=.08+.5*S.stress*(S.scn==1?1:.5);
+S.Tn=30+55*S.stress*(1-.85*S.burn)+(S.sp==2?10:0);S.Rs=40+45*S.stress*(1-.75*S.burn)+(S.sp==2?10:0);
+const rg=S.rec*(.2+.8*S.g);S.rg=rg;S.np=Math.ceil(S.rec*9-1e-6);S.cov=(AB*S.leaf+(AP+AF)*rg)/AT;S.defor=(AP+AF)*(1-rg)+AB*S.burn*(1-S.leaf);
+S.bio=100*(.45*S.leaf+.3*(1-S.burn)+.25*Math.min(1,S.cov*2.2));S.nA=Math.max(1,Math.round(4*S.bio/100));S.nB=Math.round(6*S.bio/100);S.nS=Math.round(4*cl((S.bio-15)/80,0,1));S.fa=S.nA+S.nB+S.nS;
+const f=(c,x)=>S.Ta+.03*S.G*(1-.8*c)-3*x,cp=S.rg;S.ts=[f(0,0),f(cp,S.np?w:0),f(S.leaf,0)];S.fl=[.8*S.G,.8*S.G*(1-.8*cp)]}
+const mix=(a,x,b,y,c,z)=>{const s=x+y+z;return tmp.setRGB((a.r*x+b.r*y+c.r*z)/s,(a.g*x+b.g*y+c.g*z)/s,(a.b*x+b.b*y+c.b*z)/s)};
+function apply(){mix(cG,S.Ch,cA,S.Ca,cR,S.An).lerp(cB,S.burn);mA.color.copy(tmp);mB.color.copy(tmp).multiplyScalar(.82);
+trunkM.color.copy(cTr).lerp(cT,tab.chem==0?S.Tn/130:0).lerp(cB,S.burn*.8);const em=tab.chem==1&&cur==1?S.Rs/220:0;[trunkM,mA,mB].forEach((m,i)=>{m.emissive.set(0xff9a10);m.emissiveIntensity=i?em*.5:em});
+const k=.1+.9*S.leaf,sw=S.sp==1?1.7-.4*S.stress:1;trees.forEach(({t,ts,ty,c})=>{c.forEach(([m,x,y,z])=>m.scale.set(x*k,y*k,z*k));t.scale.set(ts*sw,ty,ts*sw)});
+plantM.color.copy(cP0).lerp(cP1,S.g);const q=.5+.9*S.g,n=Math.round(S.rec*12);parc.forEach((p,i)=>{p.visible=i<S.np;p.scale.setScalar(q)});saps.forEach((s,i)=>{s.visible=i<n;s.scale.setScalar(q)});
+const hot=cl((S.ts[0]-35)/35,0,1);soil.material.color.set(0x8b6a45).lerp(cH2,hot*.5*(1-S.rg)).lerp(cG2,cl(S.rg*1.1,0,1)).multiplyScalar(1-.35*S.w);wets.forEach(w=>w.material.opacity=.6*S.w*(w.userData.pi<S.np?1:0));
+sun.intensity=.3+1.1*S.G/1000;scene.background.set(0xe9d9b0).lerp(cHot,cl((S.Ta-20)/20,0,1));scene.fog.color.copy(scene.background);
+pipeM.emissive.set(0x2a6ad0);pipeM.emissiveIntensity=.12*S.w;valve.material.color.set(S.valve?0x2f9e5b:0xcc2222)}
+// ---------- Zonas ----------
+const Z=[
+{n:'Biología',h:()=>`<p>Estrategia xerófita de las plantas:</p><div class="tabs"><button class="btn s sp" onclick="pickSp(0)">Caducifolio</button><button class="btn s sp" onclick="pickSp(1)">Reserva</button><button class="btn s sp" onclick="pickSp(2)">Defensa</button></div><p id="spd" class="note"></p>`+SC()+`<div id="bl"></div>`,i:()=>pickSp(S.sp),
+u:()=>set('bl',bar('Follaje activo (caducifolia)',S.leaf*100)+bar('Apertura de estomas',S.st*100,'background:#7ac0a0')+`<div class="kv"><span>Evapotranspiración</span><b>${S.et.toFixed(1)} mm/día</b></div>`+bar('Índice de biodiversidad',S.bio,'background:#e8a21a')+`<p>🦌 Fauna activa: <b>${S.fa}/14</b> (venados ${S.nA}/4 · aves ${S.nB}/6 · lagartijas ${S.nS}/4).<br>`+['Ecosistema estable: cada especie ocupa su nicho ecológico.','Sequía: estomas cerrados, menos agua y alimento; la fauna reduce su actividad.','Incendio: hábitat destruido; los venados huyen y cae la biodiversidad.'][S.scn]+'</p><p class="note">Vuelve a "Normal" y sube la reforestación para ver la recuperación.</p>')},
+{n:'Química',h:()=>`<div class="tabs"><button class="btn s ch" onclick="pickCh(0)">Taninos</button><button class="btn s ch" onclick="pickCh(1)">Resinas</button><button class="btn s ch" onclick="pickCh(2)">Pigmentos</button></div>`+SC()+`<div id="cs"></div><div id="cm"></div>`,
+u:()=>{const c=tab.chem;set('cs',`<p class="note">${['Estado normal: niveles basales de metabolitos secundarios.','Estrés hídrico: sube la defensa química y los pigmentos de estrés; cae la clorofila.','Fuego: se degradan taninos, resinas y pigmentos; el follaje se carboniza.'][S.scn]}${S.scn==0&&(S.stress>.05||S.burn>.05)?' Recuperación en curso: los niveles vuelven a la línea base.':''}</p>`);set('cm',c==0?`<p>Los <b>taninos</b> (polifenoles astringentes) defienden de herbívoros y hongos; suben con el estrés hídrico y el fuego los degrada. En la escena el tronco se oscurece.</p>`+bar('Taninos',S.Tn)+bar('Protección contra herbívoros y hongos',Math.min(100,S.Tn*1.15)):c==1?`<p>Las <b>resinas</b> del palo santo (terpenos como el limoneno) sellan heridas y repelen insectos, pero son volátiles e inflamables. En la escena los árboles brillan al aumentar.</p>`+bar('Resinas (terpenos)',S.Rs,'background:#e8a21a')+bar('Riesgo de ignición',Math.min(100,S.Rs*(.3+S.stress)*(1-S.burn*.5)),'background:#cc4a1a'):`<p>La <b>clorofila</b> cae con el estrés; los <b>carotenoides</b> y las <b>antocianinas</b> (fotoprotección) quedan visibles y el fuego destruye todos. El color del follaje sale de estos niveles.</p>`+bar('Clorofila',S.Ch*100)+bar('Carotenoides',S.Ca*100,'background:#e0a020')+bar('Antocianinas',S.An*100,'background:#a8453a')+bar('Clorofila de plantones (vigor)',S.g*100))}},
+{n:'Física',h:()=>`<p><b>Q = m·c·ΔT</b>. El Sol aporta energía por <b>radiación</b>; el suelo la cede al aire por <b>convección</b> y al subsuelo por <b>conducción</b>.</p><label>Irradiancia solar: <b id="gv">${S.G} W/m²</b></label><input type="range" min="200" max="1000" step="50" value="${S.G}" oninput="S.G=+this.value;set('gv',S.G+' W/m²')"><label>Temperatura del aire: <b id="tv">${S.Ta} °C</b></label><input type="range" min="20" max="40" value="${S.Ta}" oninput="S.Ta=+this.value;set('tv',S.Ta+' °C')"><p>Riego desde el tanque: `+VB()+`</p>`+qs('qv')+`<div id="pl"></div>`,
+u:()=>set('pl',`<div class="kv"><span>Suelo deforestado (sin sombra)</span><b>${S.ts[0].toFixed(1)} °C</b></div><div class="kv"><span>Parcela con plantones + riego</span><b>${S.ts[1].toFixed(1)} °C</b></div><div class="kv"><span>Bosque conservado</span><b>${S.ts[2].toFixed(1)} °C</b></div><div class="kv"><span>Calor absorbido (desnudo / parcela)</span><b>${S.fl[0].toFixed(0)} / ${S.fl[1].toFixed(0)} W/m²</b></div><div class="kv"><span>Albedo (suelo seco / vegetación)</span><b>≈0,30 / ≈0,18</b></div><div class="kv"><span>Carga hidrostática ρ·g·h (h = 3,6 m)</span><b>35,3 kPa</b></div><div class="kv"><span>Conducción al subsuelo k·ΔT/Δx</span><b>${(1.2*(S.ts[1]-25)/.3).toFixed(0)} W/m²</b></div><div class="kv"><span>Convección parcela h·ΔT</span><b>${(10*(S.ts[1]-S.Ta)).toFixed(0)} W/m²</b></div><div class="kv"><span>Plantones regados / cobertura parcela</span><b>${S.np}/9 · ${(S.rg*100).toFixed(0)}%</b></div>${S.np?'':'<p class="note">⚠ Sin plantones: sube la reforestación en la zona de Matemáticas.</p>'}<p class="note">Modelo simplificado: T = Taire + 0,03·G·(1−0,8·cobertura) − enfriamiento por riego.</p>`)},
+{n:'Matemáticas',h:()=>`<p>Área de estudio (1 u = 10 m): bosque conservado 2,66 ha + parcela 0,72 ha + zona quemada 1,13 ha = <b>4,51 ha</b>.</p><label>Reforestación de la parcela y la zona quemada: <b id="rv">${Math.round(S.rec*100)}%</b></label><input type="range" min="0" max="100" value="${S.rec*100}" oninput="S.rec=this.value/100;set('rv',this.value+'%')">`+qs('qm')+`<p>Válvula: `+VB()+`</p><div id="mt"></div>`,
+u:()=>{const N=S.np,cc=N*8,dr=S.valve?N*S.q*2:0,sv=S.valve&&S.q>0&&cc>0?Math.max(0,100*(1-dr/cc)):0,ah=sv>0?cc-dr:0;
+set('mt',bar('Cobertura vegetal',S.cov*100)+`<div class="kv"><span>Área deforestada</span><b>${ha(S.defor)} (${(S.defor/AT*100).toFixed(1)}%)</b></div><div class="kv"><span>Plantones en parcela · vigor</span><b>${N}/9 · ${(S.g*100).toFixed(0)}%</b></div><div class="kv"><span>Goteo (${N} plantones, 2 h/día)</span><b>${dr.toFixed(0)} L/día</b></div><div class="kv"><span>Riego convencional</span><b>${cc} L/día</b></div><div class="kv"><span>Agua ahorrada</span><b>${ah.toFixed(0)} L/día</b></div>`+bar('Eficiencia hídrica del goteo',sv,'background:#4aa8ff')+tbl()+'<div class="kv"><span>Temperatura del suelo (parcela)</span><b>'+S.ts[1].toFixed(1)+' °C</b></div><p class="note">Supuesto: riego convencional 8 L/plantón·día. Reforesta y riega: los plantones crecen y verdean, sube la cobertura y baja la temperatura del suelo.</p>')}}];
+const GL=[[['Caducifolia','pierde hojas en sequía'],['Xerofitismo','adaptación a ambientes secos'],['Estomas','poros foliares que regulan el agua'],['Evapotranspiración','pérdida de agua del suelo y la planta'],['Biodiversidad','variedad de especies'],['Nicho ecológico','papel de una especie en su hábitat']],
+[['Metabolitos secundarios','compuestos de defensa, no de crecimiento'],['Taninos','polifenoles astringentes'],['Resinas','terpenos aromáticos e inflamables'],['Clorofila','pigmento verde fotosintético'],['Carotenoides','pigmentos amarillo-naranja'],['Antocianinas','pigmentos rojizos de estrés']],
+[['Irradiancia','potencia solar por m² (W/m²)'],['Albedo','fracción de luz reflejada'],['Radiación','calor por ondas'],['Conducción','calor por contacto'],['Convección','calor por movimiento del aire'],['Carga hidrostática','presión ρ·g·h del agua del tanque']],
+[['Tasa de deforestación','% del área perdida'],['Cobertura vegetal','% del área con plantas'],['Razón/proporción','comparación de dos cantidades'],['Media','promedio de valores'],['Variación porcentual','(final−inicial)/inicial·100'],['Eficiencia hídrica','% de agua ahorrada']]];
+function sc3(rec,g,lf,bn,q){const rg=rec*(.2+.8*g),np=Math.ceil(rec*9-1e-6),df=(AP+AF)*(1-rg)+AB*bn*(1-lf);return{cov:(AB*lf+(AP+AF)*rg)/AT*100,df:df/100,dp:df/AT*100,sv:q>0&&np?100*(1-q/4):0,t:S.Ta+.03*S.G*(1-.8*rg)-3*(np?Math.min(1,q/2):0)}}
+function tbl(){const RW=[['Degradado',sc3(0,.15,S.leaf,S.burn,0)],['Actual',sc3(S.rec,S.g,S.leaf,S.burn,S.valve?S.q:0)],['Reforestado',sc3(1,1,S.leaf,S.burn,1)]],CL=['#2f9e5b','#cc4a1a','#4aa8ff'],a=RW[1][1],d=RW[0][1],f1=v=>v.toFixed(1).replace('.',',');
+const tb=`<table><tr><th></th><th>Cobertura</th><th>Deforest.</th><th>Ahorro</th><th>T suelo</th></tr>`+RW.map(([n,o])=>`<tr${n=='Actual'?' style="color:#e8a21a"':''}><td>${n}</td><td>${o.cov.toFixed(0)}%</td><td>${o.df.toFixed(2)} ha</td><td>${o.sv.toFixed(0)}%</td><td>${o.t.toFixed(0)}°C</td></tr>`).join('')+'</table>';
+const sv=`<svg viewBox="0 0 320 150" style="width:100%;background:rgba(255,255,255,.06);border-radius:8px"><line x1="10" x2="310" y1="110" y2="110" stroke="#aaa"/>`+RW.map(([n,o],i)=>[o.cov,o.dp,o.sv].map((v,m)=>`<rect x="${18+i*100+m*26}" y="${110-v*.95}" width="22" height="${v*.95}" fill="${CL[m]}"/><text x="${29+i*100+m*26}" y="${107-v*.95}" font-size="8" fill="#f6ecd6" text-anchor="middle">${m==1?o.df.toFixed(1)+' ha':v.toFixed(0)+'%'}</text>`).join('')+`<text x="${57+i*100}" y="124" font-size="10" fill="#f6ecd6" text-anchor="middle">${n}</text>`).join('')+`<text x="12" y="143" font-size="9" fill="#2f9e5b">■ Cobertura %</text><text x="100" y="143" font-size="9" fill="#cc4a1a">■ Deforestada (ha)</text><text x="205" y="143" font-size="9" fill="#4aa8ff">■ Ahorro de agua %</text></svg>`;
+return tb+sv+`<div class="kv"><span>Tasa de deforestación (actual)</span><b>${f1(a.dp)}% del área</b></div><div class="kv"><span>Variación % de cobertura vs. degradado</span><b>${f1((a.cov-d.cov)/d.cov*100)}%</b></div><div class="kv"><span>Media de cobertura (3 escenarios)</span><b>${f1((d.cov+a.cov+RW[2][1].cov)/3)}%</b></div><div class="kv"><span>Razón cobertura : deforestada</span><b>${a.dp>.05?f1(a.cov/a.dp)+' : 1':'sin deforestación'}</b></div><div class="kv"><span>Eficiencia hídrica</span><b>${a.sv.toFixed(0)}%</b></div>`}
+function openP(i){cur=i;$('#panel').innerHTML=`<button class="x" onclick="closeP()">✕</button><h2>${HS[i][0]} ${Z[i].n}</h2><span class="tag">Materia: ${Z[i].n}</span><div class="gl">${GL[i].map(([a,b])=>`<b>${a}</b>: ${b}`).join(' · ')}</div>`+Z[i].h();$('#panel').classList.add('on');sel('sc',S.scn);sel('sp',S.sp);sel('ch',tab.chem);Z[i].i&&Z[i].i();ui();
+if(!vis.has(i)){vis.add(i);hs[i].material.map=tex(HS[i][0],true);$('#cnt').textContent=vis.size+'/4 zonas'+(vis.size==4?' ✅ ¡Completado!':'')}}
+const closeP=()=>{cur=-1;$('#panel').classList.remove('on')};
+function ui(){set('hud',`🌡 Suelo deforestado <b>${S.ts[0].toFixed(0)}°C</b> · Parcela <b>${S.ts[1].toFixed(0)}°C</b> · 🌿 Cobertura <b>${(S.cov*100).toFixed(0)}%</b> · 🦎 Biodiversidad <b>${S.bio.toFixed(0)}</b>`);if(cur<0)return;set('vb',S.valve?'🟢 Abierta (cerrar)':'🔴 Cerrada (abrir)');Z[cur].u&&Z[cur].u()}
+// ---------- Cámara y controles ----------
+let yaw=0,pitch=-.4,tw=null;const key={};
+const VW=[[[0,19,36],[0,0,-2]],[[7.5,4.5,6],[7.5,.6,-3]],[[0,3.5,17],[-8,1,9]]];
+function goTo(i){const[p,t]=VW[i],dx=t[0]-p[0],dz=t[2]-p[2];tw={p:Vp(p),yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(t[1]-p[1],Math.hypot(dx,dz))}}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>goTo(+b.dataset.v));
+cam.position.set(0,19,36);goTo(0);yaw=tw.yaw;pitch=tw.pitch;tw=null;
+addEventListener('keydown',e=>{if(e.target.tagName=='INPUT')return;key[e.code]=1;tw=null});addEventListener('keyup',e=>key[e.code]=0);addEventListener('blur',()=>{for(const k in key)key[k]=0});
+let drag=null;const cv=ren.domElement,ray=new THREE.Raycaster(),v2=new THREE.Vector2();
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,m:0};tw=null;cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.m+=Math.abs(dx)+Math.abs(dy);drag.x=e.clientX;drag.y=e.clientY;yaw-=dx*.004;pitch=cl(pitch-dy*.004,-1.2,1.1)});
+cv.addEventListener('pointerup',e=>{if(drag&&drag.m<6){v2.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(v2,cam);const h=ray.intersectObjects(hs)[0];if(h)openP(hs.indexOf(h.object))}drag=null});
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)});
+const clk=new THREE.Clock();let go=false,ut=0;$('#go').onclick=()=>{$('#welcome').style.display='none';go=true};
+// ---------- Bucle ----------
+function loop(){requestAnimationFrame(loop);const dt=Math.min(clk.getDelta(),.05),t=clk.elapsedTime;model(dt);apply();ut+=dt;if(ut>.25){ut=0;ui()}
+if(tw){const k=.06,d=((tw.yaw-yaw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;cam.position.lerp(tw.p,k);yaw+=d*k;pitch+=(tw.pitch-pitch)*k;if(cam.position.distanceTo(tw.p)<.05)tw=null}
+else if(go){const sp=7*dt,f=(key.KeyW|0)-(key.KeyS|0),r=(key.KeyD|0)-(key.KeyA|0),u=(key.KeyE|0)-(key.KeyQ|0);const p=cam.position;let x=p.x+(-Math.sin(yaw)*f+Math.cos(yaw)*r)*sp,z=p.z+(-Math.cos(yaw)*f-Math.sin(yaw)*r)*sp;const y=p.y+u*sp;
+x=cl(x,-32,32);z=cl(z,-32,34);{const ex=x-13.5,ez=z+9,ed=Math.hypot(ex,ez);if(ed<2.6&&ed>0){x=13.5+ex/ed*2.6;z=-9+ez/ed*2.6}}cam.position.set(x,cl(y,H(x,z)+1.6,28),z)}
+cam.rotation.set(pitch,yaw,0);const fr=1-S.rec;
+flames.forEach(({m,ph})=>{const s=(1+.3*Math.sin(t*9+ph))*fr+.01;m.scale.set(s,(1+.4*Math.sin(t*7+ph))*fr+.01,s)});fl.intensity=(1.6+.6*Math.sin(t*12))*Math.max(fr,S.burn);
+ff.forEach(({m,ph})=>{const b=S.burn,s=(1+.3*Math.sin(t*9+ph))*b+.001;m.scale.set(s,(1+.4*Math.sin(t*7+ph))*b+.001,s);m.visible=b>.01});
+smoke.forEach(({m,ph})=>{const u=(t*.15+ph)%1,a=Math.max(fr,S.burn);m.position.set(F.x+Math.sin(ph*6)*1.5+u*1.5,1.5+u*7,F.z+Math.cos(ph*6)*1.5);m.scale.setScalar(.6+u*1.8);m.material.opacity=.45*(1-u)*a});
+drops.forEach(({m,x,z,ph,pi})=>{m.visible=S.w>0&&pi<S.np;m.position.set(x,.45-((((t*(.9+.5*S.q)+ph)%1)+1)%1)*.42,z)});
+flows.forEach(f=>{const on=S.w>0&&f.pi<S.np;f.m.visible=on;if(!on)return;const d=((((t*(.06+.07*S.q)+f.ph)%1)+1)%1)*f.L;let k=1;while(k<f.cum.length-1&&d>f.cum[k])k++;f.m.position.lerpVectors(f.pts[k-1],f.pts[k],cl((d-f.cum[k-1])/(f.cum[k]-f.cum[k-1]),0,1))});
+birds.forEach((b,i)=>{b.g.visible=i<S.nB;const a=t*b.sp*(1-.5*S.stress)*(1+S.burn)+b.ph;b.g.position.set(b.cx+Math.cos(a)*b.r,b.h+Math.sin(t+i)*.4+S.burn*4,b.cz+Math.sin(a)*b.r);b.g.rotation.y=-a-Math.PI/2;b.w.forEach(([p,s])=>p.rotation.x=s*Math.sin(t*(10+6*S.burn)+i)*.7)});
+const flee=S.burn>.3;
+deer.forEach((g,i)=>{g.visible=i<S.nA;const u=g.userData,p=g.position;if(flee&&u.t.x>-20)u.t.copy(ZF());if(!flee&&u.t.x<-20)u.t.copy(ZC());
+const dx=u.t.x-p.x,dz=u.t.z-p.z,d=Math.hypot(dx,dz);let mv=0;
+if(u.wait>0){u.wait-=dt;u.gz+=(1-u.gz)*dt*3}else if(d<.4){u.wait=flee?0:R(1.5,4)*(1+S.stress);u.t.copy(flee?ZF():ZC())}
+else{u.gz+=(0-u.gz)*dt*4;mv=1;const v=u.sp*dt*(1-.6*S.stress)*(flee?3.2:1),x=p.x+dx/d*v,z=p.z+dz/d*v;p.set(x,H(x,z)+Math.abs(Math.sin(t*(flee?14:6)))*.05,z);g.rotation.y=Math.atan2(-dz,dx)}
+const fq=flee?14:7;u.legs.forEach(([l,ph])=>l.rotation.z=mv*Math.sin(t*fq+ph)*(flee?.7:.4));u.nk.rotation.z=-u.gz*1.1});
+liz.forEach((g,i)=>{g.visible=i<S.nS;const u=g.userData,p=g.position,dx=u.t.x-p.x,dz=u.t.z-p.z,d=Math.hypot(dx,dz);u.tl.rotation.y=Math.sin(t*(u.wait>0?2:14)+i)*(u.wait>0?.15:.5);
+if(u.wait>0){u.wait-=dt*(1-.5*S.stress);return}if(d<.15){u.wait=R(1.5,5);const r=rocks[(Math.random()*rocks.length)|0],a=R(0,6.28);if(r.distanceTo(p)>8)return;u.t.set(r.x+Math.cos(a)*.9,0,r.z+Math.sin(a)*.9);return}
+const v=Math.min(d,2.4*dt*(1-.5*S.stress)),x=p.x+dx/d*v,z=p.z+dz/d*v;p.set(x,H(x,z),z);g.rotation.y=Math.atan2(-dz,dx)});
+hs.forEach((s,i)=>s.scale.setScalar(1.7+.15*Math.sin(t*3+i)));
+ren.render(scene,cam)}loop();
+</script></body></html>
